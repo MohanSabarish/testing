@@ -1,0 +1,98 @@
+01
+Install Dependencies
+Vault requires unzip, wget, and systemd support.
+
+Run these commands in your RHEL 7 terminal
+
+sudo yum install -y wget unzip
+
+Ensure systemd is available (systemctl --version)
+
+02
+Download Vault Binary
+Fetch the 64-bit Vault release from HashiCorp.
+
+wget https://releases.hashicorp.com/vault/1.15.2/vault_1.15.2_linux_amd64.zip
+
+unzip vault_1.15.2_linux_amd64.zip
+
+sudo mv vault /usr/local/bin/
+
+vault version to confirm installation
+
+03
+Create Vault Config
+Define storage backend and listener settings.
+
+sudo mkdir -p /etc/vault.d /opt/vault/data
+
+Create /etc/vault.d/vault.hcl
+
+Add:
+
+Code
+storage "file" { path = "/opt/vault/data" }
+listener "tcp" { address = "0.0.0.0:8200" tls_disable = 1 }
+ui = true
+04
+Create Systemd Service
+Run Vault as a managed service.
+
+sudo vi /etc/systemd/system/vault.service
+
+Add:
+
+Code
+[Unit]
+Description=HashiCorp Vault
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/vault server -config=/etc/vault.d/vault.hcl
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+sudo systemctl enable vault
+
+sudo systemctl start vault
+
+05
+Access Web Portal
+Vault UI runs on port 8200.
+
+Open browser: http://<server-ip>:8200/ui
+
+For custom domain: configure Nginx reverse proxy with TLS
+
+Map vault.local in /etc/hosts
+
+06
+Initialize and Unseal Vault
+Vault must be initialized and unsealed before use.
+
+vault operator init → save unseal keys & root token securely
+
+Run vault operator unseal <key> three times with different keys
+
+Login: vault login <root_token>
+
+07
+Enable KV Secrets Engine
+Store PEM files, private keys, and certs.
+
+vault secrets enable -path=infra kv
+
+vault kv put infra/webserver private_key=@server.key certificate=@server.crt
+
+Retrieve: vault kv get infra/webserver
+
+08
+Enable PKI Engine (Optional)
+Automate certificate issuance and rotation.
+
+vault secrets enable pki
+
+vault write pki/root/generate/internal common_name="example.com" ttl=8760h
+
+vault write pki/roles/webserver allowed_domains="example.com" allow_subdomains=true max_ttl=72h
